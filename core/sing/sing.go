@@ -2,7 +2,6 @@ package sing
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"sync"
 
@@ -14,7 +13,6 @@ import (
 	box "github.com/sagernet/sing-box"
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/option"
-	"github.com/sagernet/sing/common/json"
 )
 
 var _ vCore.Core = (*Sing)(nil)
@@ -46,16 +44,9 @@ func init() {
 func New(c *conf.CoreConfig) (vCore.Core, error) {
 	ctx := context.Background()
 	ctx = box.Context(ctx, include.InboundRegistry(), include.OutboundRegistry(), include.EndpointRegistry(), include.DNSTransportRegistry(), include.ServiceRegistry())
-	options := option.Options{}
-	if len(c.SingConfig.OriginalPath) != 0 {
-		data, err := os.ReadFile(c.SingConfig.OriginalPath)
-		if err != nil {
-			return nil, fmt.Errorf("read original config error: %s", err)
-		}
-		options, err = json.UnmarshalExtendedContext[option.Options](ctx, data)
-		if err != nil {
-			return nil, fmt.Errorf("unmarshal original config error: %s", err)
-		}
+	options, err := loadSingOptions(ctx, c.SingConfig.OriginalPath, hasIPv6Route())
+	if err != nil {
+		return nil, err
 	}
 	options.Log = &option.LogOptions{
 		Disabled:  c.SingConfig.LogConfig.Disabled,

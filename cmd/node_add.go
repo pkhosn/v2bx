@@ -27,6 +27,7 @@ import (
 
 type configDocument struct {
 	fields map[string]json.RawMessage
+	dir    string
 	nodes  []json.RawMessage
 	cores  []json.RawMessage
 	parsed []conf.NodeConfig
@@ -173,7 +174,17 @@ func (d *configDocument) appendNode(a conf.ApiConfig, coreType string, cert *con
 			}
 			coreName = fmt.Sprintf("node-add-%s-%d", coreType, suffix)
 		}
-		raw, _ := json.Marshal(map[string]any{"Type": coreType, "Name": coreName})
+		settings := map[string]any{"Type": coreType, "Name": coreName}
+		if coreType == "sing" && d.dir != "" {
+			origin := filepath.Join(d.dir, "sing_origin.json")
+			st, err := os.Stat(origin)
+			if err == nil && !st.IsDir() {
+				settings["OriginalPath"] = origin
+			} else if err != nil && !os.IsNotExist(err) {
+				return fmt.Errorf("检查 sing 配置文件失败: %w", err)
+			}
+		}
+		raw, _ := json.Marshal(settings)
 		d.cores = append(d.cores, raw)
 	}
 	n := map[string]any{"ApiHost": a.APIHost, "ApiKey": a.Key, "NodeID": a.NodeID, "NodeType": a.NodeType, "Timeout": 30, "Core": coreType, "CoreName": coreName, "ListenIP": "0.0.0.0", "SendIP": "0.0.0.0", "CertConfig": cert}
@@ -578,6 +589,10 @@ func (w *nodeWizard) run(path string, replace bool) error {
 	d, err := readDocument(input)
 	if err != nil {
 		return fmt.Errorf("原配置无法读取: %w", err)
+	}
+	d.dir, err = filepath.Abs(filepath.Dir(path))
+	if err != nil {
+		return err
 	}
 	fmt.Fprintln(w.out, wizardYellow+"V2bX 配置文件生成向导"+wizardPlain)
 	if !replace {

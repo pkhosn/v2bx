@@ -417,3 +417,41 @@ func TestWizardReplaceConfirmation(t *testing.T) {
 		})
 	}
 }
+
+func TestSingWizardOriginalPath(t *testing.T) {
+	for _, withFile := range []bool{false, true} {
+		dir := t.TempDir()
+		origin := filepath.Join(dir, "sing_origin.json")
+		if withFile {
+			if err := os.WriteFile(origin, []byte(`{"dns":{"strategy":"ipv6_only"}}`), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		d, err := readDocument(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.dir = dir
+		if err := d.appendNode(conf.ApiConfig{APIHost: "https://panel.example", NodeID: 1, NodeType: "vless"}, "sing", conf.NewCertConfig()); err != nil {
+			t.Fatal(err)
+		}
+		var c conf.CoreConfig
+		if err := json.Unmarshal(d.cores[0], &c); err != nil {
+			t.Fatal(err)
+		}
+		want := ""
+		if withFile {
+			want = origin
+		}
+		if c.SingConfig.OriginalPath != want {
+			t.Fatalf("got %q want %q", c.SingConfig.OriginalPath, want)
+		}
+		originalCore := append([]byte(nil), d.cores[0]...)
+		if err := d.appendNode(conf.ApiConfig{APIHost: "https://panel.example", NodeID: 2, NodeType: "vless"}, "sing", conf.NewCertConfig()); err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(d.cores[0], originalCore) {
+			t.Fatal("existing core modified")
+		}
+	}
+}
